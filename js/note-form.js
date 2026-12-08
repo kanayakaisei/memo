@@ -92,23 +92,40 @@ imageInput.addEventListener('change', async () => {
   setChanged();
 });
 
-document.querySelector('#save-button').addEventListener('click', () => {
+document.querySelector('#save-button').addEventListener('click', async () => {
   if (!form.reportValidity()) return;
   const title = fields.title.value.trim();
   const noteId = note.id || `${Date.now()}-${title.toLowerCase().replace(/[^a-z0-9あ-んア-ン一-龠]+/g, '-').replace(/^-|-$/g, '') || 'memo'}`;
   const updated = { ...note, id: noteId, icon: fields.icon.value, color: note.color || colors[notes.length % colors.length], title, category: fields.category.value.trim() || '未分類', tags: fields.tags.value.split(',').map((tag) => tag.trim()).filter(Boolean), summary: fields.summary.value.trim(), blocks, updatedAt: new Date().toISOString() };
   const index = notes.findIndex((item) => item.id === noteId);
   if (index >= 0) notes[index] = updated; else notes.push(updated);
-  NoteStore.saveNotes(notes);
-  changed = false;
-  location.href = `note.html?id=${encodeURIComponent(noteId)}`;
+  try {
+    const response = await fetch('/api/notes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updated)
+    });
+    if (!response.ok) throw new Error('ファイルの作成に失敗しました。');
+    NoteStore.saveNotes(notes);
+    changed = false;
+    location.href = `note.html?id=${encodeURIComponent(noteId)}`;
+  } catch (error) {
+    status.textContent = '保存できませんでした';
+    window.alert('Node.jsサーバー経由で開いているか確認してください。\nターミナルで「npm start」を実行後、http://localhost:4173 を開いてください。');
+  }
 });
 
-document.querySelector('#delete-button')?.addEventListener('click', () => {
+document.querySelector('#delete-button')?.addEventListener('click', async () => {
   if (!window.confirm(`「${note.title}」を削除しますか？\nこの操作は取り消せません。`)) return;
-  NoteStore.saveNotes(notes.filter((item) => item.id !== note.id));
-  changed = false;
-  location.href = 'index.html';
+  try {
+    const response = await fetch(`/api/notes/${encodeURIComponent(note.id)}`, { method: 'DELETE' });
+    if (!response.ok) throw new Error('ファイルの削除に失敗しました。');
+    NoteStore.saveNotes(notes.filter((item) => item.id !== note.id));
+    changed = false;
+    location.href = 'index.html';
+  } catch (error) {
+    window.alert('メモファイルを削除できませんでした。Node.jsサーバー経由で開いているか確認してください。');
+  }
 });
 
 window.addEventListener('beforeunload', (event) => {
